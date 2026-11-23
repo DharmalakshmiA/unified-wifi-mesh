@@ -1301,6 +1301,9 @@ int em_capability_t::handle_ap_radio_basic_cap(unsigned char *buff, unsigned int
 	radio_info->enabled = true;
 	radio_info->number_of_bss = radio_basic_cap->num_bss;
 	dm->set_db_cfg_param(db_cfg_type_radio_list_update, "");
+	if (get_mgr()->is_db_type_none()) {
+		dm->init_default_radio_policies(ruid);
+	}
 
 	basic_cap_op_class = radio_basic_cap->op_classes;
 	if (basic_cap_op_class != NULL) {
