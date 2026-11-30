@@ -1144,24 +1144,19 @@ int em_configuration_t::handle_vendor_specific_tlv(unsigned char *buff, unsigned
     return 0;
 }
 
-int em_configuration_t::create_ap_mld_config_tlv(unsigned char *buff)
+int em_configuration_t::create_ap_mld_config_tlv(unsigned char *buff,
+    const em_ap_mld_info_t *ap_mld_info_list, unsigned int num_info)
 {
     em_ap_mld_config_t *ap_mld_conf;
     em_ap_mld_t *ap_mld;
     em_affiliated_ap_mld_t *affiliated_ap_mld;
-    dm_easy_mesh_t  *dm;
-    dm_ap_mld_t *dm_ap_mld;
-    unsigned int j;
-    unsigned int haul_type;
+    unsigned int i, j;
     unsigned char num_ap_mld = 0;
     unsigned short ap_mld_len = 0;
     unsigned short affiliated_ap_len = 0;
     unsigned short tlv_len = 0;
-    em_long_string_t key;
 
-    dm = get_data_model();
-
-    if (buff == NULL || dm == NULL) {
+    if ((buff == NULL) || ((ap_mld_info_list == NULL) && (num_info > 0))) {
         return -1;
     }
 
@@ -1172,18 +1167,8 @@ int em_configuration_t::create_ap_mld_config_tlv(unsigned char *buff)
 
     ap_mld = ap_mld_conf->ap_mld;
 
-    // AP MLDs are keyed by AL MAC + haul type. Enumerate them in canonical haul order
-    // because hash map iteration order is not stable.
-    for (haul_type = 0; haul_type < em_haul_type_max; haul_type++) {
-        dm_easy_mesh_t::get_ap_mld_key(dm->get_agent_al_interface_mac(),
-            static_cast<em_haul_type_t>(haul_type), key, sizeof(key));
-        dm_ap_mld = (dm->m_ap_mld_map != NULL)
-            ? static_cast<dm_ap_mld_t *> (hash_map_get(dm->m_ap_mld_map, key)) : NULL;
-        if (dm_ap_mld == NULL) {
-            continue;
-        }
-
-        em_ap_mld_info_t& ap_mld_info = dm_ap_mld->m_ap_mld_info;
+    for (i = 0; i < num_info; i++) {
+        const em_ap_mld_info_t& ap_mld_info = ap_mld_info_list[i];
         memset(ap_mld, 0, sizeof(em_ap_mld_t));
         ap_mld->ap_mld_mac_addr_valid = ap_mld_info.mac_addr_valid;
 
@@ -1201,7 +1186,7 @@ int em_configuration_t::create_ap_mld_config_tlv(unsigned char *buff)
         affiliated_ap_len = 0;
 
         for (j = 0; j < ap_mld->num_affiliated_ap; j++) {
-            em_affiliated_ap_info_t& affiliated_ap_info = ap_mld_info.affiliated_ap[j];
+            const em_affiliated_ap_info_t& affiliated_ap_info = ap_mld_info.affiliated_ap[j];
             memset(affiliated_ap_mld, 0, sizeof(em_affiliated_ap_mld_t));
             affiliated_ap_mld->affiliated_mac_addr_valid = affiliated_ap_info.mac_addr_valid;
             affiliated_ap_mld->link_id_valid = affiliated_ap_info.link_id_valid;
@@ -1223,6 +1208,32 @@ int em_configuration_t::create_ap_mld_config_tlv(unsigned char *buff)
     tlv_len += ap_mld_len;
 
     return tlv_len;
+}
+
+int em_configuration_t::create_ap_mld_config_tlv(unsigned char *buff)
+{
+    em_ap_mld_info_t ap_mld_info_list[em_haul_type_max];
+    em_ap_mld_info_t *ap_mld_info;
+    dm_easy_mesh_t *dm;
+    unsigned int haul_type, num_info = 0;
+
+    dm = get_data_model();
+    if ((buff == NULL) || (dm == NULL)) {
+        return -1;
+    }
+
+    // AP MLDs are keyed by AL MAC + haul type. Enumerate them in canonical haul order
+    // because hash map iteration order is not stable.
+    for (haul_type = 0; haul_type < em_haul_type_max; haul_type++) {
+        ap_mld_info = dm->get_ap_mld_frm_haul_type(static_cast<em_haul_type_t>(haul_type));
+        if (ap_mld_info == NULL) {
+            continue;
+        }
+        memcpy(&ap_mld_info_list[num_info], ap_mld_info, sizeof(em_ap_mld_info_t));
+        num_info++;
+    }
+
+    return create_ap_mld_config_tlv(buff, ap_mld_info_list, num_info);
 }
 
 int em_configuration_t::create_bsta_mld_config_tlv(unsigned char *buff)
@@ -3980,7 +3991,8 @@ int em_configuration_t::create_autoconfig_wsc_m2_msg(unsigned char *buff, unsign
     dm_radio_t *radio;
     dm_easy_mesh_t *dm;
     unsigned int ext_len = 0;
-    bool add_ap_mld_tlv = false;
+    em_ap_mld_info_t m2_ap_mld_info[em_haul_type_max];
+    unsigned int num_m2_ap_mld = 0;
 
     radio = get_radio_from_dm();
 
@@ -4045,8 +4057,10 @@ int em_configuration_t::create_autoconfig_wsc_m2_msg(unsigned char *buff, unsign
         tlv->len = htons(sz);
         tmp += (sizeof(em_tlv_t) + sz);
         len += static_cast<int> (sizeof(em_tlv_t) + sz);
-        if (dm->update_ap_mld_for_haul(static_cast<em_haul_type_t>(i))) {
-            add_ap_mld_tlv = true;
+        // Build the AP MLD for this M2 only; the DM is updated from the agent's reply.
+        if ((num_m2_ap_mld < em_haul_type_max) &&
+            dm->build_ap_mld_for_haul(static_cast<em_haul_type_t>(i), &m2_ap_mld_info[num_m2_ap_mld])) {
+            num_m2_ap_mld++;
         }
     }
 
@@ -4058,10 +4072,10 @@ int em_configuration_t::create_autoconfig_wsc_m2_msg(unsigned char *buff, unsign
 
     // ap mld tlv 17.2.96
     // Add AP MLD Configuration TLV
-    if (add_ap_mld_tlv) {
+    if (num_m2_ap_mld > 0) {
         tlv = reinterpret_cast<em_tlv_t *> (tmp);
 	    tlv->type = em_tlv_type_ap_mld_config;
-	    sz = static_cast<short unsigned int> (create_ap_mld_config_tlv(tlv->value));
+	    sz = static_cast<short unsigned int> (create_ap_mld_config_tlv(tlv->value, m2_ap_mld_info, num_m2_ap_mld));
 	    tlv->len = htons(sz);
 
 	    tmp += (sizeof(em_tlv_t) + sz);

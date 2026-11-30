@@ -3875,7 +3875,7 @@ uint8_t dm_easy_mesh_t::get_supported_mlo_modes(em_haul_type_t haul, bool bsta)
     return (num_checked == 0) ? 0 : common_modes;
 }
 
-bool dm_easy_mesh_t::update_ap_mld_for_haul(em_haul_type_t haul)
+bool dm_easy_mesh_t::build_ap_mld_for_haul(em_haul_type_t haul, em_ap_mld_info_t *out_ap_mld_info)
 {
     const em_mlo_policy_t *policy;
     const em_network_ssid_info_t *net_ssid_info;
@@ -3887,7 +3887,7 @@ bool dm_easy_mesh_t::update_ap_mld_for_haul(em_haul_type_t haul)
     dm_radio_t *dm_radio;
     em_affiliated_ap_info_t *aff_ap;
 
-    if (get_num_radios() == 0) {
+    if ((out_ap_mld_info == NULL) || (get_num_radios() == 0)) {
         return false;
     }
 
@@ -3899,19 +3899,16 @@ bool dm_easy_mesh_t::update_ap_mld_for_haul(em_haul_type_t haul)
     net_ssid_info = get_network_ssid_info_by_haul_type(haul);
     if ((net_ssid_info == NULL) || (strlen(net_ssid_info->ssid) == 0)) {
         em_printfout("Skipping AP MLD policy for haul=%d due to missing SSID", haul);
-        remove_ap_mld_info_by_haul_type(haul);
         return false;
     }
 
     if (policy == NULL) {
         em_printfout("No MLO policy found for haul=%d; skipping AP MLD TLV participation", haul);
-        remove_ap_mld_info_by_haul_type(haul);
         return false;
     }
 
     if (!policy->use_mld_tlv) {
         em_printfout("AP MLD disabled for haul=%d", haul);
-        remove_ap_mld_info_by_haul_type(haul);
         return false;
     }
 
@@ -3980,7 +3977,7 @@ bool dm_easy_mesh_t::update_ap_mld_for_haul(em_haul_type_t haul)
         haul, ap_mld_info.str, ap_mld_info.nstr, ap_mld_info.emlsr, ap_mld_info.emlmr,
         ap_mld_info.num_affiliated_ap, net_ssid_info->ssid);
 
-    update_ap_mld_info(&ap_mld_info);
+    memcpy(out_ap_mld_info, &ap_mld_info, sizeof(em_ap_mld_info_t));
     return true;
 }
 
@@ -4246,18 +4243,6 @@ void dm_easy_mesh_t::apply_ap_mld_update(em_ap_mld_info_t *ap_mld_info)
             memcpy(dm_bss->m_bss_info.mld_mac, ap_mld_info->mac_addr, sizeof(mac_address_t));
         }
     }
-}
-
-void dm_easy_mesh_t::remove_ap_mld_info_by_haul_type(em_haul_type_t haul_type)
-{
-    em_long_string_t key;
-
-    if ((haul_type >= em_haul_type_max) || (m_ap_mld_map == NULL)) {
-        return;
-    }
-
-    dm_easy_mesh_t::get_ap_mld_key(get_agent_al_interface_mac(), haul_type, key, sizeof(key));
-    delete static_cast<dm_ap_mld_t *> (hash_map_remove(m_ap_mld_map, key));
 }
 
 void dm_easy_mesh_t::replace_assoc_sta_mld_info(const em_assoc_sta_mld_info_t &assoc_sta_mld_info)

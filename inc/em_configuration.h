@@ -273,6 +273,9 @@ class em_configuration_t {
 	 * @note Ensure the buffer is allocated with sufficient size before calling this function.
 	 */
 	int create_ap_mld_config_tlv(unsigned char *buff);
+	// Serializes the given AP MLDs into an AP MLD Configuration TLV payload.
+	int create_ap_mld_config_tlv(unsigned char *buff, const em_ap_mld_info_t *ap_mld_info_list,
+		unsigned int num_info);
     
 	/**!
 	 * @brief Creates a BSTA MLD configuration TLV.

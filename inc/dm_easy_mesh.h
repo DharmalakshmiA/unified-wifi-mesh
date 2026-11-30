@@ -1701,8 +1701,6 @@ public:
 	em_ap_mld_info_t *get_ap_mld_frm_haul_type(em_haul_type_t haul_type);
 	static em_ap_mld_info_t *get_ap_mld_frm_haul_type(void *dm, em_haul_type_t haul_type) { return (static_cast<dm_easy_mesh_t *>(dm))->get_ap_mld_frm_haul_type(haul_type); }
 
-	void remove_ap_mld_info_by_haul_type(em_haul_type_t haul_type);
-
 	void update_ap_mld_info(em_ap_mld_info_t *ap_mld_info);
 	static void update_ap_mld_info(void *dm, em_ap_mld_info_t *ap_mld_info);
 
@@ -1733,7 +1731,8 @@ public:
 	bool resolve_ap_mld_to_fallback_ruid(const mac_address_t ap_mld_mac, mac_address_t fallback_ruid);
 	bool is_mlo_link_enabled_for_haul(em_haul_type_t haul_type, unsigned int radio_index);
 	uint8_t get_supported_mlo_modes(em_haul_type_t haul, bool bsta);
-	bool update_ap_mld_for_haul(em_haul_type_t haul);
+	// Builds the AP MLD configuration for a haul without updating the data model.
+	bool build_ap_mld_for_haul(em_haul_type_t haul, em_ap_mld_info_t *out_ap_mld_info);
 
 	em_radio_cap_info_t *get_radio_cap_info(unsigned int index);
 	static em_radio_cap_info_t *get_radio_cap_info(void *dm, unsigned int index) { return (static_cast<dm_easy_mesh_t *>(dm))->get_radio_cap_info(index); }
