@@ -1827,7 +1827,8 @@ int em_configuration_t::send_1905_ack_message(mac_addr_t sta_mac, unsigned short
     return static_cast<int> (len);
 }
 
-int em_configuration_t::send_ap_mld_config_resp_msg(unsigned char *dst, unsigned short msg_id)
+int em_configuration_t::send_ap_mld_config_resp_msg(unsigned char *dst, unsigned short msg_id,
+    const em_ap_mld_info_t *ap_mld_info_list, unsigned int num_ap_mld)
 {
     unsigned char buff[MAX_EM_BUFF_SZ];
     char *errors[EM_MAX_TLV_MEMBERS] = {0};
@@ -1866,7 +1867,27 @@ int em_configuration_t::send_ap_mld_config_resp_msg(unsigned char *dst, unsigned
     len += static_cast<unsigned int> (sizeof(em_cmdu_t));
 
     // One AP MLD Configuration TLV
-    tlv_len = static_cast<short unsigned int> (create_ap_mld_config_tlv(tmp));
+    // The request's update is queued to the manager thread, so the model may not hold it yet.
+    // Report the model as it will be once applied: the request's entry for a haul type wins,
+    // the other haul types come from the model, as with the former synchronous update.
+    em_ap_mld_info_t resp_ap_mld[em_haul_type_max];
+    unsigned int num_resp_ap_mld = 0;
+    for (unsigned int haul = 0; haul < em_haul_type_max; haul++) {
+        const em_ap_mld_info_t *src = NULL;
+        for (unsigned int k = 0; (ap_mld_info_list != NULL) && (k < num_ap_mld); k++) {
+            if (ap_mld_info_list[k].haul_type == static_cast<em_haul_type_t>(haul)) {
+                src = &ap_mld_info_list[k];
+                break;
+            }
+        }
+        if (src == NULL) {
+            src = dm->get_ap_mld_frm_haul_type(static_cast<em_haul_type_t>(haul));
+        }
+        if (src != NULL) {
+            resp_ap_mld[num_resp_ap_mld++] = *src;
+        }
+    }
+    tlv_len = static_cast<short unsigned int> (create_ap_mld_config_tlv(tmp, resp_ap_mld, num_resp_ap_mld));
 
     tmp += (sizeof(em_tlv_t) + tlv_len);
     len += static_cast<unsigned int> (sizeof(em_tlv_t) + tlv_len);
@@ -2579,7 +2600,8 @@ int em_configuration_t::handle_assoc_sta_mld_conf_rep_tlv(unsigned char *buff, u
     return 0;
 }
 
-int em_configuration_t::handle_ap_mld_config_tlv(unsigned char *buff, unsigned int len)
+int em_configuration_t::handle_ap_mld_config_tlv(unsigned char *buff, unsigned int len,
+    em_ap_mld_info_t *parsed_list, unsigned int *num_parsed)
 {
     em_ap_mld_config_t *ap_mld_conf;
     em_ap_mld_t *ap_mld;
@@ -2692,6 +2714,14 @@ int em_configuration_t::handle_ap_mld_config_tlv(unsigned char *buff, unsigned i
         ap_mld = reinterpret_cast<em_ap_mld_t *> (reinterpret_cast<unsigned char *> (ap_mld) + sizeof(em_ap_mld_t) + affiliated_ap_len);
     }
 
+    // The caller may need the parsed entries before the queued update is applied.
+    if ((parsed_list != NULL) && (num_parsed != NULL)) {
+        for (i = 0; i < update.num_ap_mld; i++) {
+            parsed_list[i] = update.info[i];
+        }
+        *num_parsed = update.num_ap_mld;
+    }
+
     // DM updates run on the manager thread (em_bus_event_type_ap_mld_update).
     if (update.num_ap_mld > 0) {
         get_mgr()->io_process(em_bus_event_type_ap_mld_update,
@@ -2701,7 +2731,8 @@ int em_configuration_t::handle_ap_mld_config_tlv(unsigned char *buff, unsigned i
     return 0;
 }
 
-int em_configuration_t::handle_ap_mld_config_req(unsigned char *buff, unsigned int len)
+int em_configuration_t::handle_ap_mld_config_req(unsigned char *buff, unsigned int len,
+    em_ap_mld_info_t *parsed_list, unsigned int *num_parsed)
 {
     em_tlv_t    *tlv;
     unsigned int tlv_len;
@@ -2713,7 +2744,7 @@ int em_configuration_t::handle_ap_mld_config_req(unsigned char *buff, unsigned i
 
     while ((tlv->type != em_tlv_type_eom) && (len > 0)) {
         if (tlv->type == em_tlv_type_ap_mld_config) {
-            handle_ap_mld_config_tlv(tlv->value, ntohs(tlv->len));
+            handle_ap_mld_config_tlv(tlv->value, ntohs(tlv->len), parsed_list, num_parsed);
         }
         if (tlv->type == em_tlv_eht_operations) {
             handle_eht_operations_tlv(tlv->value, htons(tlv->len));
@@ -6515,9 +6546,11 @@ void em_configuration_t::process_msg(unsigned char *data, unsigned int len)
 
         case em_msg_type_ap_mld_config_req:
             if ((get_service_type() == em_service_type_agent)) {
-                handle_ap_mld_config_req(data, len);
+                em_ap_mld_info_t req_ap_mld[em_haul_type_max];
+                unsigned int num_req_ap_mld = 0;
+                handle_ap_mld_config_req(data, len, req_ap_mld, &num_req_ap_mld);
                 em_cmdu_t *cmdu = reinterpret_cast<em_cmdu_t *> (data + sizeof(em_raw_hdr_t));
-                send_ap_mld_config_resp_msg(data, ntohs(cmdu->id));
+                send_ap_mld_config_resp_msg(data, ntohs(cmdu->id), req_ap_mld, num_req_ap_mld);
             }
             break;
         
