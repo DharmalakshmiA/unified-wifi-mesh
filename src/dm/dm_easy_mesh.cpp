@@ -4219,6 +4219,35 @@ void dm_easy_mesh_t::update_assoc_sta_mld_info(em_assoc_sta_mld_info_t *assoc_st
     }
 }
 
+void dm_easy_mesh_t::apply_ap_mld_update(em_ap_mld_info_t *ap_mld_info)
+{
+    em_affiliated_ap_info_t *affiliated_ap_info;
+    dm_bss_t *dm_bss;
+    unsigned int j;
+
+    if (ap_mld_info == NULL) {
+        return;
+    }
+
+    update_ap_mld_info(ap_mld_info);
+
+    for (j = 0; j < ap_mld_info->num_affiliated_ap; j++) {
+        affiliated_ap_info = &ap_mld_info->affiliated_ap[j];
+        dm_bss = get_bss(affiliated_ap_info->ruid.mac, affiliated_ap_info->mac_addr);
+        if (dm_bss == NULL) {
+            continue;
+        }
+
+        if ((ap_mld_info->str == 0) && (ap_mld_info->nstr == 0) &&
+            (ap_mld_info->emlsr == 0) && (ap_mld_info->emlmr == 0)) {
+            em_printfout("AP-MLD STR, NSTR, EMLSR, EMLMR are zero, updating MLD MAC to zero");
+            memset(dm_bss->m_bss_info.mld_mac, 0, sizeof(mac_address_t));
+        } else if (ap_mld_info->mac_addr_valid) {
+            memcpy(dm_bss->m_bss_info.mld_mac, ap_mld_info->mac_addr, sizeof(mac_address_t));
+        }
+    }
+}
+
 void dm_easy_mesh_t::remove_ap_mld_info_by_haul_type(em_haul_type_t haul_type)
 {
     em_long_string_t key;

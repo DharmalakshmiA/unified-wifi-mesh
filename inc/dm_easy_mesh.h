@@ -1706,6 +1706,10 @@ public:
 	void update_ap_mld_info(em_ap_mld_info_t *ap_mld_info);
 	static void update_ap_mld_info(void *dm, em_ap_mld_info_t *ap_mld_info);
 
+	// Applies an AP MLD from a received AP MLD Configuration TLV, including the BSS MLD MAC.
+	// Runs on the manager thread (em_bus_event_type_ap_mld_update).
+	void apply_ap_mld_update(em_ap_mld_info_t *ap_mld_info);
+
 	void update_bsta_mld_info(em_bsta_mld_info_t *bsta_mld_info);
 	static void update_bsta_mld_info(void *dm, em_bsta_mld_info_t *bsta_mld_info) { (static_cast<dm_easy_mesh_t *>(dm))->update_bsta_mld_info(bsta_mld_info); }
 

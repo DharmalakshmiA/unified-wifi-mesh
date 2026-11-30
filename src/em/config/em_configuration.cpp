@@ -2575,7 +2575,7 @@ int em_configuration_t::handle_ap_mld_config_tlv(unsigned char *buff, unsigned i
     unsigned int i, j;
     unsigned int offset;
     unsigned int affiliated_ap_len;
-    dm_bss_t *dm_bss;
+    em_bus_event_type_ap_mld_update_params_t update;
     em_ap_mld_info_t ap_mld_info;
     em_affiliated_ap_info_t *affiliated_ap_info;
 
@@ -2623,6 +2623,11 @@ int em_configuration_t::handle_ap_mld_config_tlv(unsigned char *buff, unsigned i
     }
 
     dm = get_data_model();
+    if (dm == NULL) {
+        return -1;
+    }
+    memset(&update, 0, sizeof(update));
+    memcpy(update.dev, dm->get_agent_al_interface_mac(), sizeof(mac_address_t));
     ap_mld = ap_mld_conf->ap_mld;
 
     for (i = 0; i < ap_mld_conf->num_ap_mld; i++) {
@@ -2662,25 +2667,21 @@ int em_configuration_t::handle_ap_mld_config_tlv(unsigned char *buff, unsigned i
             affiliated_ap_len += sizeof(em_affiliated_ap_mld_t);
         }
 
-        dm->update_ap_mld_info(&ap_mld_info);
-
-        for (j = 0; j < ap_mld_info.num_affiliated_ap; j++) {
-            affiliated_ap_info = &ap_mld_info.affiliated_ap[j];
-            dm_bss = dm->get_bss(affiliated_ap_info->ruid.mac, affiliated_ap_info->mac_addr);
-            if (dm_bss == NULL) {
-                continue;
-            }
-
-            if ((ap_mld_info.str == 0) && (ap_mld_info.nstr == 0) &&
-                (ap_mld_info.emlsr == 0) && (ap_mld_info.emlmr == 0)) {
-                em_printfout("AP-MLD STR, NSTR, EMLSR, EMLMR are zero, updating MLD MAC to zero");
-                memset(dm_bss->m_bss_info.mld_mac, 0, sizeof(mac_address_t));
-            } else if (ap_mld_info.mac_addr_valid) {
-                memcpy(dm_bss->m_bss_info.mld_mac, ap_mld_info.mac_addr, sizeof(mac_address_t));
-            }
+        if (update.num_ap_mld < em_haul_type_max) {
+            update.info[update.num_ap_mld] = ap_mld_info;
+            update.num_ap_mld++;
+        } else {
+            em_printfout("Dropping AP MLD index=%u: update holds at most %u entries", i,
+                static_cast<unsigned int>(em_haul_type_max));
         }
 
         ap_mld = reinterpret_cast<em_ap_mld_t *> (reinterpret_cast<unsigned char *> (ap_mld) + sizeof(em_ap_mld_t) + affiliated_ap_len);
+    }
+
+    // DM updates run on the manager thread (em_bus_event_type_ap_mld_update).
+    if (update.num_ap_mld > 0) {
+        get_mgr()->io_process(em_bus_event_type_ap_mld_update,
+            reinterpret_cast<unsigned char *>(&update), static_cast<unsigned int>(sizeof(update)));
     }
 
     return 0;
