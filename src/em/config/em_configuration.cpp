@@ -1827,6 +1827,33 @@ int em_configuration_t::send_1905_ack_message(mac_addr_t sta_mac, unsigned short
     return static_cast<int> (len);
 }
 
+// Returns the AP MLD list a reply should report for a request whose model update is still queued
+// to the manager thread: the request's entry for a haul type, else the model's entry.
+unsigned int em_configuration_t::build_ap_mld_snapshot(const em_ap_mld_info_t *req_list,
+    unsigned int num_req, em_ap_mld_info_t *out)
+{
+    dm_easy_mesh_t *dm = get_data_model();
+    unsigned int num_out = 0;
+
+    for (unsigned int haul = 0; haul < em_haul_type_max; haul++) {
+        const em_ap_mld_info_t *src = NULL;
+        for (unsigned int k = 0; (req_list != NULL) && (k < num_req); k++) {
+            if (req_list[k].haul_type == static_cast<em_haul_type_t>(haul)) {
+                src = &req_list[k];
+                break;
+            }
+        }
+        if (src == NULL) {
+            src = dm->get_ap_mld_frm_haul_type(static_cast<em_haul_type_t>(haul));
+        }
+        if (src != NULL) {
+            out[num_out++] = *src;
+        }
+    }
+
+    return num_out;
+}
+
 int em_configuration_t::send_ap_mld_config_resp_msg(unsigned char *dst, unsigned short msg_id,
     const em_ap_mld_info_t *ap_mld_info_list, unsigned int num_ap_mld)
 {
@@ -1867,26 +1894,8 @@ int em_configuration_t::send_ap_mld_config_resp_msg(unsigned char *dst, unsigned
     len += static_cast<unsigned int> (sizeof(em_cmdu_t));
 
     // One AP MLD Configuration TLV
-    // The request's update is queued to the manager thread, so the model may not hold it yet.
-    // Report the model as it will be once applied: the request's entry for a haul type wins,
-    // the other haul types come from the model, as with the former synchronous update.
     em_ap_mld_info_t resp_ap_mld[em_haul_type_max];
-    unsigned int num_resp_ap_mld = 0;
-    for (unsigned int haul = 0; haul < em_haul_type_max; haul++) {
-        const em_ap_mld_info_t *src = NULL;
-        for (unsigned int k = 0; (ap_mld_info_list != NULL) && (k < num_ap_mld); k++) {
-            if (ap_mld_info_list[k].haul_type == static_cast<em_haul_type_t>(haul)) {
-                src = &ap_mld_info_list[k];
-                break;
-            }
-        }
-        if (src == NULL) {
-            src = dm->get_ap_mld_frm_haul_type(static_cast<em_haul_type_t>(haul));
-        }
-        if (src != NULL) {
-            resp_ap_mld[num_resp_ap_mld++] = *src;
-        }
-    }
+    unsigned int num_resp_ap_mld = build_ap_mld_snapshot(ap_mld_info_list, num_ap_mld, resp_ap_mld);
     tlv_len = static_cast<short unsigned int> (create_ap_mld_config_tlv(tmp, resp_ap_mld, num_resp_ap_mld));
 
     tmp += (sizeof(em_tlv_t) + tlv_len);
@@ -3658,7 +3667,8 @@ int em_configuration_t::create_bss_config_rsp_msg(uint8_t *buff, uint8_t dest_al
 
 }
 
-int em_configuration_t::create_bss_config_res_msg(uint8_t *buff, uint8_t dest_al_mac[ETH_ALEN], unsigned short msg_id)
+int em_configuration_t::create_bss_config_res_msg(uint8_t *buff, uint8_t dest_al_mac[ETH_ALEN], unsigned short msg_id,
+    const em_ap_mld_info_t *ap_mld_info_list, unsigned int num_ap_mld)
 {
     unsigned int len = 0;
     uint8_t *tmp = buff;
@@ -3674,7 +3684,10 @@ int em_configuration_t::create_bss_config_res_msg(uint8_t *buff, uint8_t dest_al
     tmp = em_msg_t::add_buff_element(tmp, &len, tlv_buff, static_cast<unsigned int> (tlv_size));
 
     // Zero or one Agent AP MLD Configuration TLV (see section 17.2.96)
-    tlv_size = create_ap_mld_config_tlv(tlv_buff); // TLV
+    // The request's update may still be queued, so report the snapshot rather than the live model.
+    em_ap_mld_info_t res_ap_mld[em_haul_type_max];
+    unsigned int num_res_ap_mld = build_ap_mld_snapshot(ap_mld_info_list, num_ap_mld, res_ap_mld);
+    tlv_size = create_ap_mld_config_tlv(tlv_buff, res_ap_mld, num_res_ap_mld); // TLV
     if (tlv_size > 0) {
         tmp = em_msg_t::add_buff_element(tmp, &len, tlv_buff, static_cast<unsigned int> (tlv_size));
     }
@@ -5467,6 +5480,11 @@ int em_configuration_t::handle_bss_config_rsp_msg(uint8_t *buff, unsigned int le
     em_tlv_t *tlv = em_msg_t::get_first_tlv(tlv_buff, tlv_buff_len);
     EM_ASSERT_NOT_NULL(tlv, -1, "Failed to get first TLV from BSS Configuration Response message");
 
+    // Entries from the AP MLD Configuration TLV; the data model update is queued, so the
+    // BSS Configuration Result is built from these rather than the live model.
+    em_ap_mld_info_t bss_ap_mld[em_haul_type_max];
+    unsigned int num_bss_ap_mld = 0;
+
     std::string bss_dpp_connector = "";
     m2ctrl_radioconfig radioconfig;
 
@@ -5493,7 +5511,7 @@ int em_configuration_t::handle_bss_config_rsp_msg(uint8_t *buff, unsigned int le
                 // Not handled by UWM right now?
                 break;
             case em_tlv_type_ap_mld_config:
-                handle_ap_mld_config_tlv(tlv->value, ntohs(tlv->len));
+                handle_ap_mld_config_tlv(tlv->value, ntohs(tlv->len), bss_ap_mld, &num_bss_ap_mld);
                 break;
             case em_tlv_type_bsta_mld_config:
                 handle_bsta_mld_config_req(tlv->value, htons(tlv->len));
@@ -5512,7 +5530,7 @@ int em_configuration_t::handle_bss_config_rsp_msg(uint8_t *buff, unsigned int le
     uint8_t frame[MAX_EM_BUFF_SZ] = {0};
     em_cmdu_t *cmdu = reinterpret_cast<em_cmdu_t *> (buff + sizeof(em_raw_hdr_t));
 
-    int frame_len = create_bss_config_res_msg(frame, src_al_mac, ntohs(cmdu->id));
+    int frame_len = create_bss_config_res_msg(frame, src_al_mac, ntohs(cmdu->id), bss_ap_mld, num_bss_ap_mld);
     EM_ASSERT_MSG_TRUE(frame_len > 0, -1, "Failed to create BSS Configuration Response message");
 
     // Send the BSS Configuration Result message
