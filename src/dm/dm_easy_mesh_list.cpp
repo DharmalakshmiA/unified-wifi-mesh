@@ -428,43 +428,7 @@ if (dm == NULL) {
     *pradio = *radio;
 
     // Create default per-radio policies (radio_metrics_rep and steering_param) for newly discovered radios.
-    if (dm != NULL) {
-        bool has_radio_metrics = false, has_steering_param = false;
-        for (dm_policy_t *policy = dm->m_policy_map ? static_cast<dm_policy_t *>(hash_map_get_first(dm->m_policy_map)) : NULL;
-             policy != NULL;
-             policy = static_cast<dm_policy_t *>(hash_map_get_next(dm->m_policy_map, policy))) {
-            if (memcmp(policy->m_policy.id.radio_mac, pradio->m_radio_info.intf.mac, sizeof(mac_address_t)) == 0) {
-                if (policy->m_policy.id.type == em_policy_id_type_radio_metrics_rep) has_radio_metrics = true;
-                if (policy->m_policy.id.type == em_policy_id_type_steering_param) has_steering_param = true;
-            }
-        }
-        if (!has_radio_metrics) {
-            em_policy_t rm_default = {};
-            strncpy(rm_default.id.net_id, "OneWifiMesh", sizeof(rm_default.id.net_id) - 1);
-            rm_default.id.type = em_policy_id_type_radio_metrics_rep;
-            rm_default.policy = em_steering_policy_type_disallowed;
-            rm_default.util_threshold = 60;
-            rm_default.rcpi_threshold = 120;
-            rm_default.rcpi_hysteresis = 5;
-            rm_default.sta_traffic_stats = true;
-            rm_default.sta_link_metric = true;
-            rm_default.sta_status = true;
-            dm_policy_t rp(rm_default);
-            memcpy(rp.m_policy.id.radio_mac, pradio->m_radio_info.intf.mac, sizeof(mac_address_t));
-            dm->set_policy(rp);
-        }
-        if (!has_steering_param) {
-            em_policy_t sp_default = {};
-            strncpy(sp_default.id.net_id, "OneWifiMesh", sizeof(sp_default.id.net_id) - 1);
-            sp_default.id.type = em_policy_id_type_steering_param;
-            sp_default.policy = em_steering_policy_type_rcpi_allowed;
-            sp_default.util_threshold = 60;
-            sp_default.rcpi_threshold = 120;
-            dm_policy_t sp(sp_default);
-            memcpy(sp.m_policy.id.radio_mac, pradio->m_radio_info.intf.mac, sizeof(mac_address_t));
-            dm->set_policy(sp);
-        }
-    }
+    dm->init_default_radio_policies(pradio->m_radio_info.intf.mac);
 
     em_printfout("Radio dev_id is:%s", util::mac_to_string(pradio->m_radio_info.id.dev_mac).c_str());
     if ((em = m_mgr->create_node(&pradio->m_radio_info.intf, static_cast<em_freq_band_t> (pradio->m_radio_info.media_data.band), dm, false,

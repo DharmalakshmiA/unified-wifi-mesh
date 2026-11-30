@@ -2649,7 +2649,13 @@ public:
 	 * @note Ensure that the policy parameter is valid and supported by the system.
 	 */
 	void set_policy(dm_policy_t policy);
-    
+
+        /**!
+         * @brief Adds the default radio_metrics_rep and steering_param policies for a radio if missing.
+         *
+         * @param[in] radio_mac RUID of the radio.
+         */
+        void init_default_radio_policies(const mac_address_t radio_mac);
 	/**!
 	 * @brief Retrieves the current em_t instance.
 	 *

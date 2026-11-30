@@ -643,7 +643,13 @@ public:
 	 * @note This is a pure virtual function and must be implemented by derived classes
 	 */
 	virtual dm_easy_mesh_t *get_data_model(const char *net_id, const unsigned char *al_mac = NULL) = 0;
-    
+
+        /**!
+         * @brief Tells whether the controller runs with --db-type=none, so nothing is loaded from storage.
+         *
+         * @returns true only for a controller started without a database.
+         */
+        virtual bool is_db_type_none() { return false; }
 	/**!
 	 * @brief Creates a data model for the specified network ID and interface.
 	 *

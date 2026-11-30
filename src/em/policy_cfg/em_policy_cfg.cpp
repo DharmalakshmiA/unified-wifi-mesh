@@ -41,6 +41,13 @@
 #include "em_msg.h"
 #include "em_cmd_exec.h"
 
+// Radios discovered at runtime only carry the RUID in intf.mac until id.ruid is filled in.
+static bool policy_matches_radio(const mac_address_t policy_radio_mac, const em_radio_info_t *radio)
+{
+    return (memcmp(policy_radio_mac, radio->id.ruid, sizeof(mac_address_t)) == 0) ||
+        (memcmp(policy_radio_mac, radio->intf.mac, sizeof(mac_address_t)) == 0);
+}
+
 short em_policy_cfg_t::create_metrics_rep_policy_tlv(unsigned char *buff)
 {
 	short len = 0;
@@ -112,7 +119,7 @@ short em_policy_cfg_t::create_metrics_rep_policy_tlv(unsigned char *buff)
          policy = static_cast<dm_policy_t *>(hash_map_get_next(dm->m_policy_map, policy))) {
 		if (policy->m_policy.id.type == em_policy_id_type_radio_metrics_rep) {
             for(unsigned int r = 0; r < get_data_model()->get_num_radios(); r++) {
-                if ((memcmp(policy->m_policy.id.radio_mac, get_data_model()->get_radio_info(r)->id.ruid, sizeof(mac_address_t)) == 0)) {
+                if (policy_matches_radio(policy->m_policy.id.radio_mac, get_data_model()->get_radio_info(r))) {
                     radio_metric = &metric->radios[radio_cnt];
                     em_printfout(" Radio %d MAC: %s", radio_cnt, util::mac_to_string(policy->m_policy.id.radio_mac).c_str());
                     memcpy(radio_metric->ruid, policy->m_policy.id.radio_mac, sizeof(mac_address_t));
@@ -228,7 +235,7 @@ short em_policy_cfg_t::create_steering_policy_tlv(unsigned char *buff)
              policy = static_cast<dm_policy_t *>(hash_map_get_next(dm->m_policy_map, policy))) {
             if (policy->m_policy.id.type == em_policy_id_type_steering_param) {
                 for (unsigned int r = 0; r < get_data_model()->get_num_radios(); r++) {
-                    if (memcmp(policy->m_policy.id.radio_mac, get_data_model()->get_radio_info(r)->id.ruid, sizeof(mac_address_t)) == 0) {
+                    if (policy_matches_radio(policy->m_policy.id.radio_mac, get_data_model()->get_radio_info(r))) {
                         num_radios++;
                         break;
                     }
@@ -251,10 +258,10 @@ short em_policy_cfg_t::create_steering_policy_tlv(unsigned char *buff)
          policy = static_cast<dm_policy_t *>(hash_map_get_next(dm->m_policy_map, policy))) {
 		if (policy->m_policy.id.type == em_policy_id_type_steering_param) {
             for (unsigned int r = 0; r < get_data_model()->get_num_radios(); r++) {
-                if (memcmp(policy->m_policy.id.radio_mac, get_data_model()->get_radio_info(r)->id.ruid, sizeof(mac_address_t)) == 0) {
+                if (policy_matches_radio(policy->m_policy.id.radio_mac, get_data_model()->get_radio_info(r))) {
                     radio_policy = reinterpret_cast<em_steering_policy_radio_t *>(tmp);
                     memcpy(radio_policy->ruid,
-                        get_data_model()->get_radio_info(r)->id.ruid,
+                        policy->m_policy.id.radio_mac,
                         sizeof(mac_address_t));
                     radio_policy->steering_policy = static_cast<unsigned char>(policy->m_policy.policy);
                     radio_policy->channel_util_thresh = static_cast<unsigned char>(policy->m_policy.util_threshold);
@@ -402,7 +409,7 @@ short em_policy_cfg_t::create_vendor_policy_cfg_tlv(unsigned char *buff)
     unsigned char *cursor = reinterpret_cast<unsigned char *> (vendor_data->data);
     unsigned char *payload_start = cursor;
     unsigned int attr_count = 0;
-    dm = get_current_cmd()->get_data_model();
+    dm = (get_current_cmd()->get_type() == em_cmd_type_set_policy) ? get_current_cmd()->get_data_model() : get_data_model();
 
     memcpy(vendor_data->vendor_oui, comcast_vendor_oui, EM_VENDOR_OUI_SIZE);
     len += EM_VENDOR_OUI_SIZE;

@@ -118,7 +118,7 @@ public:
 	int data_model_init(const char *data_model_path);
 
 	db_client_type_t get_db_type() { return m_db_type; }
-
+        bool is_db_type_none() override { return m_db_type == db_client_type_none; }
 	/**!
 	 * @brief Sets which persistence backend data_model_init() will bind
 	 * the controller's data model to. Must be called (if at all) before
