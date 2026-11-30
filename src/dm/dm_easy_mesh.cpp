@@ -3764,7 +3764,8 @@ dm_ap_mld_t *dm_easy_mesh_t::get_ap_mld(mac_address_t al_mac, em_haul_type_t hau
 void dm_easy_mesh_t::update_ap_mld_info(void *dm, em_ap_mld_info_t *ap_mld_info)
 {
     if (dm == NULL || ap_mld_info == NULL) {
-        throw std::invalid_argument("dm and ap_mld_info must not be NULL");
+        em_printfout("Invalid argument: dm or ap_mld_info is NULL");
+        return;
     }
 
     static_cast<dm_easy_mesh_t *>(dm)->update_ap_mld_info(ap_mld_info);
