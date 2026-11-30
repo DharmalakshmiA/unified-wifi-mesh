@@ -2678,6 +2678,7 @@ int em_configuration_t::handle_ap_mld_config_tlv(unsigned char *buff, unsigned i
             affiliated_ap_len += sizeof(em_affiliated_ap_mld_t);
         }
 
+	//Haul type must be filled in order
         if (update.num_ap_mld < em_haul_type_max) {
             update.info[update.num_ap_mld] = ap_mld_info;
             update.num_ap_mld++;

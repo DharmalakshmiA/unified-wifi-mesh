@@ -1574,7 +1574,7 @@ void em_agent_t::handle_bus_event(em_bus_event_t *evt)
             handle_ap_mld_update(evt);
             break;
 		
-		case em_bus_event_type_onewifi_private_cb:
+	case em_bus_event_type_onewifi_private_cb:
             handle_onewifi_private_cb(evt);
             break;
         case em_bus_event_type_onewifi_mesh_sta_cb:
