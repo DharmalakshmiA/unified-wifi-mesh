@@ -48,11 +48,6 @@
 #include "em_cmd_ap_cap.h"
 #include "em_cmd_client_cap.h"
 
-#ifdef AL_SAP
-#include "al_service_access_point.h"
-extern MacAddress g_al_mac_sap;
-#endif
-
 std::atomic<int> dm_easy_mesh_t::s_counter{0};
 
 void dm_easy_mesh_t::set_num_op_class(unsigned int num)
